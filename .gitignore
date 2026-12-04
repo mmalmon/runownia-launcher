@@ -1,0 +1,10 @@
+*.exe
+*.pdb
+*.zip
+*.pem
+*.pfx
+*.key
+ReleaseKey.cs
+.runownia/
+smoke*/
+artifacts/

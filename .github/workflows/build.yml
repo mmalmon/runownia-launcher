@@ -1,0 +1,33 @@
+name: Build unsigned launcher
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile
+        run: node build.cjs
+      - name: Verify signature and archive path guards
+        shell: pwsh
+        run: |
+          & .\LauncherTests.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher tests failed' }
+      - name: Upload unsigned artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RunowniaLauncher-unsigned
+          path: |
+            RunowniaLauncher.exe
+            README.txt
+            LICENSE
+          if-no-files-found: error
+          retention-days: 14
