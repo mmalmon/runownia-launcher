@@ -6,7 +6,7 @@ Requested scope: only RunowniaLauncher.exe, built from this repository's launche
 
 Project maintainer, committer, reviewer and intended signing approver: [mmalmon](https://github.com/mmalmon). This is currently a single-maintainer project; there is no claim of independent two-person review.
 
-- All maintainers must enable MFA on GitHub and SignPath before enrollment. This has not yet been verified.
+- All maintainers must enable MFA on GitHub and SignPath before enrollment. The maintainer confirmed GitHub MFA on 2026-12-04; SignPath account/MFA remains to be configured.
 - Release artifacts must be built from an identified source commit by an auditable build, with fixed product name and version metadata.
 - Signing must require manual approval for every release. No automatic production signing is configured.
 - Review code, build scripts, dependency changes and update-verification public-key changes before approving a release.

@@ -6,6 +6,10 @@ Features: RSA/SHA-256 verification of release manifests, SHA-256 package verific
 
 Website and existing unsigned beta: https://runownia.master-homelab.pl/download
 
+Public source: https://github.com/mmalmon/runownia-launcher
+
+Windows build and signature/path-guard tests passed in [GitHub Actions](https://github.com/mmalmon/runownia-launcher/actions/runs/47406030124). This validates the console tests on Windows, not the interactive GUI or game startup.
+
 ## Build and tests
 
 On Windows x64 with .NET Framework 4.8 and Node.js:
