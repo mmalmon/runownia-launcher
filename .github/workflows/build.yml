@@ -36,3 +36,18 @@ jobs:
             LICENSE
           if-no-files-found: error
           retention-days: 14
+      - name: Build installer
+        shell: pwsh
+        run: |
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' installer.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+      - name: Test installer and preservation of user data
+        shell: pwsh
+        run: ./test-installer.ps1
+      - name: Upload unsigned installer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RunowniaSetup-unsigned
+          path: artifacts/RunowniaSetup-1.1.0-beta.exe
+          if-no-files-found: error
+          retention-days: 14
