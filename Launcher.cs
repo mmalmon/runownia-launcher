@@ -16,12 +16,15 @@ using System.Collections.Generic;
 
 namespace Runownia {
  public sealed class Manifest { public int sequence; public string version,protocol,url,sha256,mainSha256; public long bytes; }
+ public sealed class ClientFile { public string path,sha256; public long bytes; }
+ public sealed class FileIndex { public int sequence; public string archiveSha256; public ClientFile[] files; }
  public sealed class State { public string current,previous; public int highest; }
  public static class Engine {
   public const string Origin="https://runownia.master-homelab.pl";
   public static string Root=AppDomain.CurrentDomain.BaseDirectory;
   static string Home {get{return Path.Combine(Root,".runownia");}}
-  static JavaScriptSerializer Json=new JavaScriptSerializer {MaxJsonLength=65536};
+  static JavaScriptSerializer Json=new JavaScriptSerializer {MaxJsonLength=8388608};
+  public static int ReusedFiles,DownloadedFiles;
   public static Action<string> Progress=delegate{};
   public static volatile bool Cancel;
   static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
@@ -36,7 +39,8 @@ namespace Runownia {
    string relative=name.Substring(7);Require(relative.Length>0&&!relative.Contains("\\"),"Nieprawidłowa ścieżka w paczce.");
    foreach(string part in relative.Split('/'))Require(part.Length>0&&part!="."&&part!=".."&&!part.EndsWith(".")&&!part.EndsWith(" ")&&!Regex.IsMatch(part,"[<>:\"|?*\\x00-\\x1f]")&&part.IndexOfAny(Path.GetInvalidFileNameChars())<0&&!Regex.IsMatch(part,@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])($|\.)",RegexOptions.IgnoreCase),"Niebezpieczna nazwa pliku w paczce.");
    string full=Path.GetFullPath(Path.Combine(folder,relative.Replace('/',Path.DirectorySeparatorChar)));
-   Require(full.StartsWith(Path.GetFullPath(folder)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase),"Ścieżka poza katalogiem instalacji.");return full;
+   string prefix=Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)+Path.DirectorySeparatorChar;
+   Require(full.StartsWith(prefix,StringComparison.OrdinalIgnoreCase),"Ścieżka poza katalogiem instalacji.");return full;
   }
   static HttpWebRequest Request(string path){
    Require(path.StartsWith("/downloads/launcher/",StringComparison.Ordinal)&&!path.Contains("..")&&!path.Contains("\\")&&!path.Contains("?")&&!path.Contains("#"),"Nieprawidłowy adres aktualizacji.");
@@ -48,6 +52,37 @@ namespace Runownia {
    using(var rsa=new RSACryptoServiceProvider()){rsa.PersistKeyInCsp=false;rsa.FromXmlString(ReleaseKey.Xml);Require(rsa.VerifyData(payload,CryptoConfig.MapNameToOID("SHA256"),signature),"Podpis wydania jest nieprawidłowy. Aktualizacja została zablokowana.");}
    var m=Json.Deserialize<Manifest>(Encoding.UTF8.GetString(payload));
    Require(m!=null&&m.sequence>0&&m.protocol=="runownia-097k"&&m.bytes>0&&m.bytes<1073741824&&Regex.IsMatch(m.sha256??"","^[a-f0-9]{64}$")&&Regex.IsMatch(m.mainSha256??"","^[a-f0-9]{64}$")&&m.url=="/downloads/launcher/releases/"+m.sequence+"/client.zip","Wydanie nie jest zgodne z tym launcherem.");return m;
+  }
+  public static FileIndex VerifyIndex(byte[] payload,byte[] signature,Manifest manifest){
+   Require(payload.Length<=8388608&&signature.Length<=1024,"Zbyt duża lista plików.");
+   using(var rsa=new RSACryptoServiceProvider()){rsa.PersistKeyInCsp=false;rsa.FromXmlString(ReleaseKey.Xml);Require(rsa.VerifyData(payload,CryptoConfig.MapNameToOID("SHA256"),signature),"Nieprawidłowy podpis listy plików. Naprawa została zablokowana.");}
+   var index=Json.Deserialize<FileIndex>(Encoding.UTF8.GetString(payload));ValidateIndex(index,manifest);return index;
+  }
+  public static void ValidateIndex(FileIndex index,Manifest manifest){
+   Require(index!=null&&index.sequence==manifest.sequence&&index.archiveSha256==manifest.sha256&&index.files!=null&&index.files.Length>0&&index.files.Length<100000,"Lista plików nie odpowiada wydaniu.");
+   var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);long total=0;bool main=false;
+   foreach(var f in index.files){
+    Require(f!=null&&f.path!=null,"Nieprawidłowy wpis na liście plików.");EntryPath(Root,"Client/"+f.path);
+    Require(!f.path.Equals("manifest.json",StringComparison.OrdinalIgnoreCase)&&!f.path.Equals("manifest.sig",StringComparison.OrdinalIgnoreCase)&&seen.Add(f.path),"Powtórzona lub zastrzeżona nazwa pliku.");
+    Require(f.bytes>=0&&f.bytes<1073741824&&Regex.IsMatch(f.sha256??"","^[a-f0-9]{64}$"),"Nieprawidłowa suma lub rozmiar pliku.");total+=f.bytes;Require(total<=2147483648L,"Wydanie przekracza 2 GB.");
+    if(f.path=="main.exe"){Require(f.sha256==manifest.mainSha256,"Niezgodna suma pliku gry.");main=true;}
+   }
+   Require(main,"Lista nie zawiera main.exe.");
+  }
+  static bool Matches(string dir,ClientFile f){string p=EntryPath(dir,"Client/"+f.path);SafeFile(p);return File.Exists(p)&&new FileInfo(p).Length==f.bytes&&Digest(p)==f.sha256;}
+  static bool AllMatch(string dir,FileIndex index){foreach(var f in index.files){if(Cancel)throw new OperationCanceledException();if(!f.path.Equals("Config.ini",StringComparison.OrdinalIgnoreCase)&&!Matches(dir,f))return false;}return true;}
+  static void InstallFiles(string source,string dest,FileIndex index){
+   string cache=Path.Combine(Home,"blobs");SafeTree(cache);Directory.CreateDirectory(cache);
+   foreach(var f in index.files){
+    if(Cancel)throw new OperationCanceledException();string target=EntryPath(dest,"Client/"+f.path);Directory.CreateDirectory(Path.GetDirectoryName(target));SafeFile(target);
+    string local=EntryPath(source,"Client/"+f.path);SafeFile(local);
+    if((f.path.Equals("Config.ini",StringComparison.OrdinalIgnoreCase)&&File.Exists(local))||Matches(source,f)){File.Copy(local,target);ReusedFiles++;}
+    else {
+     string part=Path.Combine(cache,f.sha256+".part");
+     if(f.bytes==0){File.WriteAllBytes(target,new byte[0]);Require(Digest(target)==f.sha256,"Nieprawidłowa suma pustego pliku.");}
+     else {Progress("Pobieranie pliku: "+f.path);Download(new Manifest{url="/downloads/launcher/blobs/"+f.sha256,bytes=f.bytes,sha256=f.sha256},part);File.Copy(part,target);DownloadedFiles++;}
+    }
+   }
   }
   public static State Load(){SafeTree(Home);string p=Path.Combine(Home,"state.json");SafeFile(p);if(!File.Exists(p))return new State();return Json.Deserialize<State>(File.ReadAllText(p));}
   static string Release(string name){Require(Regex.IsMatch(name??"",@"^release-[0-9]+-[a-f0-9]{32}$"),"Nieprawidłowy zapis instalacji.");string p=Path.Combine(Home,name);SafeTree(p);return p;}
@@ -70,18 +105,25 @@ namespace Runownia {
    Require(have==m.bytes&&Digest(target)==m.sha256,"Pobrana paczka jest niepełna lub uszkodzona. Kliknij ponownie, aby naprawić.");
   }
   public static string Update(bool repair){
-   Cancel=false;SafeTree(Root);Directory.CreateDirectory(Home);Require(!GameRunning(),"Najpierw zamknij grę.");
+   Cancel=false;ReusedFiles=0;DownloadedFiles=0;SafeTree(Root);Directory.CreateDirectory(Home);Require(!GameRunning(),"Najpierw zamknij grę.");
    Progress("Sprawdzanie podpisanego wydania…");byte[] payload=Small("/downloads/launcher/manifest.json",65536),sig=Small("/downloads/launcher/manifest.sig",1024);Manifest m=Verify(payload,sig);State state=Load();
    Require(m.sequence>=state.highest,"Serwer zwrócił starsze wydanie. Aktualizacja została zablokowana.");
-   if(!repair&&state.current!=null){Manifest old=Installed(state.current);string exe=Path.Combine(Release(state.current),"main.exe");SafeFile(exe);if(old.sha256==m.sha256&&File.Exists(exe)&&Digest(exe)==m.mainSha256){Progress("Klient jest aktualny: "+m.version);return m.version;}}
-   string archive=Path.Combine(Home,m.sha256+".zip.part");Download(m,archive);
+   string indexUrl="/downloads/launcher/releases/"+m.sequence+"/files";
+   FileIndex index=VerifyIndex(Small(indexUrl+".json",8388608),Small(indexUrl+".sig",1024),m);
+   Progress("Sprawdzanie wszystkich plików klienta…");
+   if(!repair&&state.current!=null){Manifest old=Installed(state.current);if(old.sha256==m.sha256&&AllMatch(Release(state.current),index)){Progress("Klient jest aktualny: "+m.version);return m.version;}}
    string name="release-"+m.sequence+"-"+Guid.NewGuid().ToString("N"),dest=Release(name);Directory.CreateDirectory(dest);Progress("Sprawdzanie i instalowanie plików…");
+   if(state.current!=null)InstallFiles(Release(state.current),dest,index);
+   else {
+   string archive=Path.Combine(Home,m.sha256+".zip.part");Download(m,archive);
    using(var zip=ZipFile.OpenRead(archive)){
     Require(zip.Entries.Count<100000,"Zbyt wiele plików w paczce.");long total=0;var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     foreach(var entry in zip.Entries){if(Cancel)throw new OperationCanceledException();if(entry.FullName.EndsWith("/"))continue;
      Require(((entry.ExternalAttributes>>16)&0xf000)!=0xa000,"Dowiązanie w paczce.");string path=EntryPath(dest,entry.FullName);Require(seen.Add(path),"Powtórzona ścieżka w paczce.");total+=entry.Length;Require(total<=2147483648L,"Paczka przekracza limit rozpakowania 2 GB.");Directory.CreateDirectory(Path.GetDirectoryName(path));SafeFile(path);entry.ExtractToFile(path,false);
     }
    }
+   }
+   Require(AllMatch(dest,index),"Nie udało się potwierdzić plików instalacji. Poprzednia wersja pozostaje aktywna.");
    Require(File.Exists(Path.Combine(dest,"main.exe"))&&Digest(Path.Combine(dest,"main.exe"))==m.mainSha256,"Nieprawidłowy plik gry.");
    string config=state.current!=null?Path.Combine(Release(state.current),"Config.ini"):Path.Combine(Root,"Config.ini");SafeFile(config);
    if(File.Exists(config))File.Copy(config,Path.Combine(dest,"Config.ini"),true);

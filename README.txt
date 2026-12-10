@@ -1,4 +1,4 @@
-RUNOWNIA — LAUNCHER WINDOWS x64, wydanie testowe 1.0
+RUNOWNIA — LAUNCHER WINDOWS x64, wydanie testowe 1.1
 
 1. Rozpakuj ZIP do zwykłego folderu, do którego masz prawo zapisu.
    Nie uruchamiaj launchera bezpośrednio z archiwum.
@@ -8,8 +8,9 @@ RUNOWNIA — LAUNCHER WINDOWS x64, wydanie testowe 1.0
 4. Klient i poprzednie instalacje są w podfolderze .runownia.
    Przenieś cały folder launchera, jeśli zmieniasz lokalizację instalacji.
 
-Napraw — ponownie rozpakowuje zweryfikowaną paczkę. Nie wymaga ponownego
-pobrania, jeżeli lokalna paczka ma prawidłową sumę SHA-256.
+Napraw — sprawdza wszystkie pliki według podpisanej listy. Poprawne kopiuje
+lokalnie, a brakujące lub uszkodzone pobiera osobno. Zachowuje Config.ini.
+Graj / aktualizuj również wykrywa uszkodzone zasoby, nie tylko main.exe.
 Przerwij pobieranie — zachowuje pobrane dane do wznowienia następnej próby.
 Poprzednia wersja — przełącza na poprzednią zachowaną instalację.
 Graj bez sprawdzania — uruchamia zachowaną instalację bez pytania o nowe
@@ -19,8 +20,10 @@ Config.ini jest zachowywany przy aktualizacji. Przy pierwszej instalacji
 możesz umieścić swój Config.ini obok launchera, aby przejąć ustawienia.
 Nie kopiuj plików EXE z innych serwerów. Przed aktualizacją zamknij grę.
 
-Ograniczenia pierwszego wydania:
-- Pobierana jest pełna paczka nowego wydania, a nie różnice pojedynczych plików.
+Ograniczenia wersji beta:
+- Pierwsza instalacja pobiera pełny ZIP; kolejne pobierają zmienione pliki.
+- Aktualizacja z launchera 1.0: zamknij launcher i grę, rozpakuj nowy EXE
+  obok starego, zastępując go. Zachowaj podfolder .runownia z instalacją.
 - Poprzednie instalacje są zachowywane i zajmują miejsce na dysku.
 - Podpis manifestu chroni wydanie gry. Sam EXE launchera nie ma jeszcze
   komercyjnego podpisu Authenticode. SmartScreen/Device Guard może go blokować.

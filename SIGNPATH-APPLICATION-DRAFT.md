@@ -1,4 +1,6 @@
-# Application draft — not submitted
+# Application text — submitted 2026-12-10, awaiting reply
+
+The maintainer submitted the application; the form displayed its submission confirmation. No approval, sponsorship or trusted signature is claimed.
 
 Project: Runownia Launcher
 Maintainer: https://github.com/mmalmon

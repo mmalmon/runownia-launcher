@@ -2,7 +2,7 @@
 
 Open-source Windows x64 launcher and package updater for Runownia. MIT-licensed launcher source only; this repository does not include or license the MU Online game client, server, artwork or third-party game assets.
 
-Features: RSA/SHA-256 verification of release manifests, SHA-256 package verification, resumable downloads, side-by-side installation, repair, rollback, preservation of Config.ini, game startup and login-server reachability indicator. Updates currently download the complete client archive.
+Features: RSA/SHA-256 verification of release manifests and per-file indexes, SHA-256 verification of every managed file, resumable downloads, side-by-side installation, repair, rollback, preservation of Config.ini, game startup and login-server reachability indicator. First installation uses the complete ZIP; subsequent updates reuse verified local files and download only changed or missing files. Config.ini is user-owned and excluded from integrity repair.
 
 Website and existing unsigned beta: https://runownia.master-homelab.pl/download
 
@@ -27,6 +27,8 @@ The public update-verification key is intentionally included. No private signing
 ## Install and uninstall
 
 Extract the launcher to a writable folder and run RunowniaLauncher.exe. The launcher writes client versions and cached downloads into `.runownia` next to itself. For first-install settings import, place your Config.ini next to the launcher. Close the game before installing updates.
+
+To upgrade from launcher 1.0, close both launcher and game and replace the launcher EXE in the same folder, keeping `.runownia`. Version 1.1 requires a signed `releases/{sequence}/files.json` and `files.sig` for each published client release. The index binds to the signed archive SHA-256 and sequence and lists each relative path, byte length and SHA-256. Changed files are served at `blobs/{sha256}`. Publish immutable blobs and index before advancing the release manifest. Old launchers still use the unchanged ZIP format. This is per-file updating, not binary patching or automatic self-update of the launcher.
 
 To uninstall: close the game and launcher, save Config.ini if wanted, then delete the launcher folder and its `.runownia` subfolder. No service, registry installation or system certificate is installed by the launcher. Delete any shortcuts you created separately.
 
