@@ -1,0 +1,21 @@
+name: Test public launcher self-update
+on:
+  push:
+    branches: [main]
+    paths:
+      - test-live-self-update.ps1
+      - .github/workflows/test-live-self-update.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-update:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test full public update from a deliberately older isolated probe
+        shell: pwsh
+        run: ./test-live-self-update.ps1
