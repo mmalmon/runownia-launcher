@@ -168,7 +168,7 @@ namespace Runownia {
    if(args.Length==2&&args[0]=="--updated"&&Regex.IsMatch(args[1],"^[a-f0-9]{32}$"))SelfUpdate.ReadyToken=args[1];
    SelfUpdate.SkipOnce=args.Length==1&&args[0]=="--skip-self-update-once";
    if(args.Length>0&&args[0]=="--test"){Tests.Run();return;}
-   bool created;using(var mutex=new Mutex(true,"Local\\RunowniaLauncher",out created)){if(!created){MessageBox.Show("Launcher jest już otwarty.");return;}try{Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new Window());}finally{mutex.ReleaseMutex();}}
+   using(var mutex=new Mutex(false,"Local\\RunowniaLauncher")){bool acquired;try{acquired=mutex.WaitOne(0);}catch(AbandonedMutexException){acquired=true;}if(!acquired){MessageBox.Show("Launcher jest już otwarty.");return;}try{Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new Window());}finally{mutex.ReleaseMutex();}}
   }
  }
 }

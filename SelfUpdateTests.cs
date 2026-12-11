@@ -71,6 +71,12 @@ namespace Runownia {
     using(var holder=Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,"--hold "+SelfUpdate.Quote(signal)){UseShellExecute=false})){
      WaitFile(signal);Deny(()=>SelfUpdate.Apply(lockedRoot,lockedToken,0,0,key),"second launcher prevents replacement");holder.WaitForExit();
     }
+    root=NewRoot();m=Fixture(root,true,out token);string waitingRoot=root,waitingToken=token,signal2=Path.Combine(suite,"parent-ready.txt");
+    using(var parent=Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,"--hold "+SelfUpdate.Quote(signal2)){UseShellExecute=false})){
+     WaitFile(signal2);long ticks=parent.StartTime.ToUniversalTime().Ticks;
+     Deny(()=>SelfUpdate.Apply(waitingRoot,waitingToken,parent.Id,ticks-1,key),"reused or mismatched parent PID rejected");
+     SelfUpdate.Apply(root,token,parent.Id,ticks,key);Check(parent.HasExited,"replacement waits for parent exit and mutex release");
+    }
     // Install the actual newly built GUI, not just a fixture, and require its Shown acknowledgement.
     root=NewRoot();m=Fixture(root,true,out token);
     string actual=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"RunowniaLauncher.exe"),cache=Path.Combine(root,".runownia","launcher-updates");
