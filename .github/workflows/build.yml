@@ -26,6 +26,11 @@ jobs:
         run: |
           & .\LauncherTests.exe --install smoke
           if ($LASTEXITCODE -ne 0) { throw 'Launcher integration tests failed' }
+      - name: Test signed launcher update and recovery on Windows
+        shell: pwsh
+        run: |
+          & .\SelfUpdateTests.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher self-update tests failed' }
       - name: Upload unsigned artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -48,6 +53,6 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: RunowniaSetup-unsigned
-          path: artifacts/RunowniaSetup-1.1.0-beta.exe
+          path: artifacts/RunowniaSetup-1.2.0-beta.exe
           if-no-files-found: error
           retention-days: 14

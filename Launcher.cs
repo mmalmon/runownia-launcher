@@ -33,7 +33,7 @@ namespace Runownia {
    var d=new DirectoryInfo(Path.GetFullPath(path));
    while(d!=null){if(d.Exists)Require((d.Attributes&FileAttributes.ReparsePoint)==0,"Folder instalacji nie może być dowiązaniem. Wybierz zwykły folder.");d=d.Parent;}
   }
-  static void SafeFile(string path){SafeTree(Path.GetDirectoryName(path));if(File.Exists(path))Require((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0,"Plik jest dowiązaniem: "+Path.GetFileName(path));}
+  public static void SafeFile(string path){SafeTree(Path.GetDirectoryName(path));if(File.Exists(path))Require((File.GetAttributes(path)&FileAttributes.ReparsePoint)==0,"Plik jest dowiązaniem: "+Path.GetFileName(path));}
   public static string EntryPath(string folder,string name){
    Require(name.StartsWith("Client/",StringComparison.Ordinal),"Paczka ma nieprawidłowy katalog główny.");
    string relative=name.Substring(7);Require(relative.Length>0&&!relative.Contains("\\"),"Nieprawidłowa ścieżka w paczce.");
@@ -46,7 +46,7 @@ namespace Runownia {
    Require(path.StartsWith("/downloads/launcher/",StringComparison.Ordinal)&&!path.Contains("..")&&!path.Contains("\\")&&!path.Contains("?")&&!path.Contains("#"),"Nieprawidłowy adres aktualizacji.");
    var r=(HttpWebRequest)WebRequest.Create(Origin+path);r.AllowAutoRedirect=false;r.Timeout=15000;r.ReadWriteTimeout=30000;r.UserAgent="RunowniaLauncher/1.0";return r;
   }
-  static byte[] Small(string path,int limit){using(var r=(HttpWebResponse)Request(path).GetResponse()){Require(r.StatusCode==HttpStatusCode.OK,"Serwer nie udostępnił manifestu.");using(var s=r.GetResponseStream())using(var m=new MemoryStream()){byte[] b=new byte[4096];int n;while((n=s.Read(b,0,b.Length))>0){Require(m.Length+n<=limit,"Zbyt duży manifest.");m.Write(b,0,n);}return m.ToArray();}}}
+  public static byte[] Small(string path,int limit){using(var r=(HttpWebResponse)Request(path).GetResponse()){Require(r.StatusCode==HttpStatusCode.OK,"Serwer nie udostępnił manifestu.");using(var s=r.GetResponseStream())using(var m=new MemoryStream()){byte[] b=new byte[4096];int n;while((n=s.Read(b,0,b.Length))>0){Require(m.Length+n<=limit,"Zbyt duży manifest.");m.Write(b,0,n);}return m.ToArray();}}}
   public static Manifest Verify(byte[] payload,byte[] signature){
    Require(payload.Length<=65536&&signature.Length<=1024,"Zbyt duży manifest.");
    using(var rsa=new RSACryptoServiceProvider()){rsa.PersistKeyInCsp=false;rsa.FromXmlString(ReleaseKey.Xml);Require(rsa.VerifyData(payload,CryptoConfig.MapNameToOID("SHA256"),signature),"Podpis wydania jest nieprawidłowy. Aktualizacja została zablokowana.");}
@@ -87,7 +87,7 @@ namespace Runownia {
   public static State Load(){SafeTree(Home);string p=Path.Combine(Home,"state.json");SafeFile(p);if(!File.Exists(p))return new State();return Json.Deserialize<State>(File.ReadAllText(p));}
   static string Release(string name){Require(Regex.IsMatch(name??"",@"^release-[0-9]+-[a-f0-9]{32}$"),"Nieprawidłowy zapis instalacji.");string p=Path.Combine(Home,name);SafeTree(p);return p;}
   static void Save(State state){string p=Path.Combine(Home,"state.json"),tmp=p+".tmp";SafeFile(p);SafeFile(tmp);File.WriteAllText(tmp,Json.Serialize(state));if(File.Exists(p))File.Replace(tmp,p,null);else File.Move(tmp,p);}
-  static bool GameRunning(){return Process.GetProcessesByName("main").Length>0;}
+  public static bool GameRunning(){return Process.GetProcessesByName("main").Length>0;}
   public static Manifest Installed(string name){string dir=Release(name);SafeFile(Path.Combine(dir,"manifest.json"));SafeFile(Path.Combine(dir,"manifest.sig"));return Verify(File.ReadAllBytes(Path.Combine(dir,"manifest.json")),File.ReadAllBytes(Path.Combine(dir,"manifest.sig")));}
   public static void Download(Manifest m,string target){
    SafeFile(target);long have=File.Exists(target)?new FileInfo(target).Length:0;
@@ -141,13 +141,20 @@ namespace Runownia {
    var title=new Label{Text="RUNOWNIA",Font=new Font("Segoe UI",26,FontStyle.Bold),ForeColor=Color.Goldenrod,Location=new Point(28,20),AutoSize=true};Controls.Add(title);
    server.SetBounds(30,84,610,25);server.Text="Sprawdzanie serwera…";Controls.Add(server);
    message.SetBounds(30,122,610,65);message.Text="Graj sprawdzi wydanie i w razie potrzeby pobierze klienta.\nInstalacja obok launchera, bez uprawnień administratora.";Controls.Add(message);
-   buttons.SetBounds(25,198,630,100);Controls.Add(buttons);
+   buttons.SetBounds(25,198,630,115);Controls.Add(buttons);
    Add("Graj / aktualizuj",()=>Work(()=>{Engine.Update(false);Engine.Launch();}));Add("Napraw",()=>Work(()=>Engine.Update(true)));Add("Poprzednia wersja",()=>Work(Engine.Rollback));
    Add("Graj bez sprawdzania",()=>Work(Engine.Launch));Add("Aktualności",()=>Link("/news"));Add("Konto",()=>Link("/register"));Add("Pomoc",()=>Link("/contact"));
+   Add("Aktualizuj launcher",async()=>{await UpdateLauncher(true);});
    var stop=new Button{Text="Przerwij pobieranie",Location=new Point(30,320),Size=new Size(180,30)};stop.Click+=(s,e)=>{Engine.Cancel=true;};Controls.Add(stop);
    var note=new Label{Text="Podpisane wydania • zachowanie ustawień • naprawa instalacji",Location=new Point(225,326),AutoSize=true,Font=new Font("Segoe UI",8)};Controls.Add(note);
    Engine.Progress=text=>{if(!IsDisposed&&IsHandleCreated)BeginInvoke((Action)(()=>message.Text=text));};
-   Shown+=async(s,e)=>{server.Text=await Task.Run(()=>Engine.Status());};FormClosing+=(s,e)=>{if(busy){e.Cancel=true;Engine.Cancel=true;message.Text="Przerywanie operacji. Po zakończeniu zamknij okno ponownie.";}};
+   Shown+=async(s,e)=>{SelfUpdate.SignalReady();if(!SelfUpdate.SkipOnce&&SelfUpdate.ReadyToken==null&&await UpdateLauncher(false))return;server.Text=await Task.Run(()=>Engine.Status());};FormClosing+=(s,e)=>{if(busy){e.Cancel=true;Engine.Cancel=true;message.Text="Przerywanie operacji. Po zakończeniu zamknij okno ponownie.";}};
+  }
+  async Task<bool> UpdateLauncher(bool retry){if(busy)return false;busy=true;buttons.Enabled=false;bool ready=false;
+   try{ready=await Task.Run(()=>SelfUpdate.Prepare(retry));if(!ready)message.Text="Launcher jest aktualny. Możesz uruchomić grę.";}
+   catch(OperationCanceledException){message.Text="Przerwano aktualizację launchera. Możesz używać obecnej wersji.";}
+   catch(Exception ex){message.Text="Zachowano obecny launcher: "+ex.Message;}
+   finally{busy=false;buttons.Enabled=true;}if(ready)Close();return ready;
   }
   void Add(string text,Action action){var b=new Button{Text=text,AutoSize=true,Height=35,BackColor=Color.FromArgb(48,58,68),FlatStyle=FlatStyle.Flat,Margin=new Padding(5)};b.Click+=(s,e)=>action();buttons.Controls.Add(b);}
   void Link(string path){Process.Start(new ProcessStartInfo(Engine.Origin+path){UseShellExecute=true});}
@@ -155,8 +162,13 @@ namespace Runownia {
  }
  public static class Program {
   [STAThread] public static void Main(string[] args){ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
+   if(args.Length==5&&args[0]=="--apply-self-update"){
+    try{SelfUpdate.Apply(args[1],args[2],int.Parse(args[3]),long.Parse(args[4]),ReleaseKey.Xml);}catch(Exception ex){MessageBox.Show(ex.Message,"Aktualizacja Runowni");Environment.ExitCode=1;}return;
+   }
+   if(args.Length==2&&args[0]=="--updated"&&Regex.IsMatch(args[1],"^[a-f0-9]{32}$"))SelfUpdate.ReadyToken=args[1];
+   SelfUpdate.SkipOnce=args.Length==1&&args[0]=="--skip-self-update-once";
    if(args.Length>0&&args[0]=="--test"){Tests.Run();return;}
-   bool created;using(var mutex=new Mutex(true,"Local\\RunowniaLauncher",out created)){if(!created){MessageBox.Show("Launcher jest już otwarty.");return;}Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new Window());}
+   bool created;using(var mutex=new Mutex(true,"Local\\RunowniaLauncher",out created)){if(!created){MessageBox.Show("Launcher jest już otwarty.");return;}try{Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new Window());}finally{mutex.ReleaseMutex();}}
   }
  }
 }

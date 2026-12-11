@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$setup = Join-Path $PSScriptRoot 'artifacts\RunowniaSetup-1.1.0-beta.exe'
+$setup = Join-Path $PSScriptRoot 'artifacts\RunowniaSetup-1.2.0-beta.exe'
 $target = Join-Path $env:RUNNER_TEMP ('Runownia-installer-test-' + [guid]::NewGuid().ToString('N'))
 function Install-Launcher {
     $args = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', ('/DIR="' + $target + '"'))

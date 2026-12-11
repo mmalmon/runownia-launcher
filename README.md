@@ -6,6 +6,8 @@ Features: RSA/SHA-256 verification of release manifests and per-file indexes, SH
 
 Website and existing unsigned beta: https://runownia.master-homelab.pl/download
 
+Version 1.2 adds automatic launcher EXE updates on startup and a manual retry button. A helper copied from the installed launcher waits for it to exit, verifies the signed release again, atomically replaces the EXE while keeping `RunowniaLauncher.previous.exe`, then waits for the new window's readiness acknowledgement. Failed startup restores and restarts the previous EXE; an unresponsive running process is not killed. The original 1.0/1.1 launcher must be upgraded manually once. See [self-update protocol](SELF-UPDATE.md).
+
 Public source: https://github.com/mmalmon/runownia-launcher
 
 Windows build and signature/path-guard tests passed in [GitHub Actions](https://github.com/mmalmon/runownia-launcher/actions/runs/47406030124). This validates the console tests on Windows, not the interactive GUI or game startup.
@@ -18,6 +20,7 @@ On Windows x64 with .NET Framework 4.8 and Node.js:
 node build.cjs
 LauncherTests.exe
 LauncherTests.exe --install smoke
+SelfUpdateTests.exe
 ```
 
 The integration test downloads the live client package and creates disposable installations inside `smoke`; allow several GB of disk space. It does not launch the game. It requires network access. The initial beta passed updater integration tests under Mono; Windows execution on the maintainer's machine was blocked by Device Guard. Native Windows GUI and game-start acceptance remain pending. A code-signing application has not yet been accepted.

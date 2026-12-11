@@ -1,4 +1,4 @@
-#define AppVersion "1.1.0"
+#define AppVersion "1.2.0"
 [Setup]
 AppId={{00B668C8-1F51-45D1-A3EC-6C12650A81C9}
 AppName=Runownia Launcher
