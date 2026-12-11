@@ -31,7 +31,7 @@ namespace Runownia {
    Version version;
    Require(m!=null&&m.sequence>0&&m.protocol=="runownia-launcher-win-x64"&&Regex.IsMatch(m.version??"",@"^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$")&&Version.TryParse(m.version,out version)&&m.bytes>0&&m.bytes<=33554432&&Regex.IsMatch(m.sha256??"","^[a-f0-9]{64}$")&&m.url=="/downloads/launcher/self/"+m.version+"/RunowniaLauncher.exe","Nieobsługiwane wydanie launchera.");
   }
-  static void AtomicText(string path,string text){Engine.SafeFile(path);string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";File.WriteAllText(tmp,text);if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);}
+  static void AtomicText(string path,string text){Engine.SafeFile(path);string tmp=Path.Combine(Path.GetDirectoryName(path),Guid.NewGuid().ToString("N")+".tmp");File.WriteAllText(tmp,text);if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);}
   public static void Checkpoint(string root,LauncherRelease m,Version installed){
    Require(new Version(m.version)>=installed,"Serwer podał starszą wersję launchera. Zachowano obecną.");
    string p=Checked(Cache(root),"checkpoint.json");
